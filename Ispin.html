@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Spin Wheel Smooth & Akurat</title>
+<style>
+body{
+    font-family: Arial, sans-serif;
+    text-align: center;
+    background: #1f1f2e;
+    color: white;
+    margin: 0;
+    padding: 0;
+}
+
+h1{
+    font-size: 6vw;
+    margin: 20px 0;
+}
+
+input{
+    padding: 8px;
+    width: 60%;
+    max-width: 300px;
+    font-size: 16px;
+    margin-bottom: 10px;
+}
+
+button{
+    padding: 10px 20px;
+    margin: 5px;
+    font-size: 16px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: transform 0.1s;
+}
+
+button:active {
+    transform: scale(0.95);
+}
+
+#spinBtn{background:#ff4757;color:white;}
+#addBtn{background:#2ed573;}
+#acakBtn{background:#5f27cd;color:white;}
+
+#wheelBox{
+    position: relative;
+    width: 90%;
+    max-width: 400px;
+    margin: auto;
+}
+
+canvas{
+    width: 100% !important;
+    height: auto !important;
+    border-radius: 50%;
+    display: block;
+    margin: auto;
+}
+
+#pointer{
+    position: absolute;
+    left: 50%;
+    top: -8%;
+    transform: translateX(-50%);
+    font-size: 8vw;
+    z-index: 10;
+}
+
+#popup{
+    position: fixed;
+    top:0;
+    left:0;
+    width:100%;
+    height:100%;
+    background: rgba(0,0,0,0.7);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    padding: 10px;
+    box-sizing: border-box;
+    z-index: 9999;
+}
+
+#popupBox{
+    padding: 5vw;
+    border-radius: 12px;
+    font-size: 5vw;
+    font-weight: bold;
+    text-align: center;
+    max-width: 90%;
+    word-wrap: break-word;
+    position: relative;
+    z-index: 10000;
+    animation: popIn 0.3s ease-out;
+}
+
+@keyframes popIn {
+    from {
+        transform: scale(0.8);
+        opacity: 0;
+    }
+    to {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+#continueBtn{
+    margin-top: 5vw;
+    background: white;
+    color: black;
+    font-size: 4vw;
+}
+
+#finalResult{
+    font-size: 4vw;
+}
+
+@media(min-width:768px){
+    h1{font-size:36px;}
+    #pointer{font-size:40px; top:-15px;}
+    #popupBox{font-size:26px; padding:30px;}
+    #continueBtn{font-size:18px; margin-top:20px;}
+    #finalResult{font-size:18px;}
+    input{width:200px;}
+}
+</style>
+</head>
+<body>
+
+<h1>🎡 Spin Nama Mendapat Warna</h1>
+
+<input id="nameInput" placeholder="Masukkan nama">
+<button id="addBtn">Tambah</button>
+
+<div id="nameList"></div>
+
+<br>
+
+<div id="wheelBox">
+    <div id="pointer">🔻</div>
+    <canvas id="wheel" width="400" height="400"></canvas>
+</div>
+
+<button id="acakBtn">ACAK NAMA</button>
+<button id="spinBtn">SPIN</button>
+
+<h3>Hasil Akhir</h3>
+<div id="finalResult"></div>
+
+<div id="popup">
+    <div id="popupBox"></div>
+</div>
+
+<!-- SUARA YANG TELAH DIGANTI -->
+<!-- Suara Drum Roll untuk memulai putaran -->
+<audio id="startSpinSound" src="https://assets.mixkit.co/active_storage/sfx/571/571-preview.mp3"></audio>
+<!-- Suara Kemenangan/Ta-da saat hasil muncul -->
+<audio id="winSound" src="https://assets.mixkit.co/active_storage/sfx/936/936-preview.mp3"></audio>
+
+<script>
+// ===== VARIABEL =====
+const canvas = document.getElementById("wheel");
+const ctx = canvas.getContext("2d");
+
+// Mengambil elemen audio baru
+const startSpinSound = document.getElementById("startSpinSound");
+const winSound = document.getElementById("winSound");
+
+let names = ["TIAR","TATI","FAJAR","NOVI","JOHAN","ENDANG","YAYAT","JENNY","DIRGA","IRA"];
+let remainingNames = [...names];
+
+const colorMap = {
+    "PINK":"pink","HIJAU":"green","BIRU":"blue","KUNING":"yellow",
+    "MERAH":"red","UNGU":"purple","ABU-ABU":"gray","HITAM":"black",
+    "ORANGE":"orange","PUTIH":"white"
+};
+let remainingColors = [...Object.keys(colorMap)];
+let results = {};
+
+let rotation = 0;
+let spinning = false;
+let tempWinner = null;
+
+// ===== TOMBOL TAMBAH NAMA =====
+document.getElementById("addBtn").onclick = () => {
+    const input = document.getElementById("nameInput");
+    if(input.value.trim() && !names.includes(input.value.trim().toUpperCase())){
+        names.push(input.value.trim().toUpperCase());
+        remainingNames = [...names];
+        updateList();
+        drawWheel(rotation);
+    }
+    input.value = "";
+};
+
+// ===== TAMPILKAN LIST NAMA =====
+function updateList(){
+    document.getElementById("nameList").innerHTML = "Nama: " + names.join(", ");
+}
+updateList();
+
+// ===== GAMBAR WHEEL =====
+function drawWheel(rot){
+    const cw = canvas.clientWidth;
+    const ch = canvas.clientHeight;
+    canvas.width = cw;
+    canvas.height = ch;
+    ctx.clearRect(0,0,cw,ch);
+
+    if(remainingNames.length==0) return;
+
+    const slices = remainingNames.length;
+    const angle = 2*Math.PI / slices;
+    const radius = cw / 2;
+
+    for(let i=0;i<slices;i++){
+        const startAngle = i*angle + rot*Math.PI/180;
+        const endAngle = (i+1)*angle + rot*Math.PI/180;
+
+        ctx.beginPath();
+        ctx.moveTo(radius,radius);
+        ctx.arc(radius,radius,radius,startAngle,endAngle);
+        ctx.fillStyle="#dddddd";
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(radius,radius);
+        ctx.rotate(startAngle + angle/2);
+        
+        let fontSize = Math.min(radius/12, 18);
+        ctx.fillStyle="black";
+        ctx.font=`bold ${fontSize}px Arial`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        
+        const text = remainingNames[i];
+        const textWidth = ctx.measureText(text).width;
+        const maxWidth = radius * 0.8;
+        
+        let adjustedFontSize = fontSize;
+        if (textWidth > maxWidth) {
+            adjustedFontSize = fontSize * maxWidth / textWidth;
+            ctx.font = `bold ${adjustedFontSize}px Arial`;
+        }
+        
+        const textRadius = radius * 0.65;
+        ctx.fillText(text, textRadius, 0);
+        
+        ctx.restore();
+    }
+}
+drawWheel(rotation);
+window.addEventListener('resize',()=>drawWheel(rotation));
+
+// ===== FUNGSI ACAK NAMA =====
+function acakNama() {
+    if (remainingNames.length <= 1 || spinning) return;
+
+    for (let i = remainingNames.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [remainingNames[i], remainingNames[j]] = [remainingNames[j], remainingNames[i]];
+    }
+
+    rotation = 0; 
+    drawWheel(rotation);
+}
+document.getElementById("acakBtn").onclick = acakNama;
+
+// ===== SPIN SMOOTH & AKURAT =====
+document.getElementById("spinBtn").onclick = spinWheel;
+
+function spinWheel(){
+    if(remainingNames.length==0 || spinning) return;
+    spinning = true;
+
+    // Mainkan suara drum roll
+    startSpinSound.currentTime = 0;
+    startSpinSound.play();
+
+    const slices = remainingNames.length;
+    const extraRotation = Math.floor(Math.random()*360) + 720;
+    const startRotation = rotation;
+    const finalRotation = rotation + extraRotation;
+    const duration = 4000;
+    const startTime = performance.now();
+
+    function animate(time){
+        const t = (time - startTime)/duration;
+        if(t>=1){
+            rotation = finalRotation % 360;
+            drawWheel(rotation);
+            
+            // Hentikan suara drum roll
+            startSpinSound.pause();
+
+            const rotationRad = rotation * Math.PI/180;
+            const angle = 2 * Math.PI / slices;
+            const normalizedRotation = (rotationRad % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+            const pointerAngle = 3 * Math.PI / 2;
+            const adjustedAngle = (pointerAngle - normalizedRotation + 2 * Math.PI) % (2 * Math.PI);
+            const index = Math.floor(adjustedAngle / angle) % slices;
+            
+            const name = remainingNames[index];
+            const colorIndex = Math.floor(Math.random() * remainingColors.length);
+            const colorName = remainingColors[colorIndex];
+            const colorCss = colorMap[colorName];
+
+            tempWinner = {name,colorName,colorCss,index,colorIndex};
+            showPopup(name,colorName,colorCss);
+            spinning=false;
+            return;
+        }
+
+        const eased = 1 - Math.pow(1-t,3);
+        rotation = (startRotation + (finalRotation-startRotation)*eased) % 360;
+        drawWheel(rotation);
+
+        requestAnimationFrame(animate);
+    }
+
+    requestAnimationFrame(animate);
+}
+
+// ===== POPUP =====
+function showPopup(name,colorName,colorCss){
+    // Mainkan suara kemenangan saat popup muncul
+    winSound.currentTime = 0;
+    winSound.play();
+
+    const popup = document.getElementById("popup");
+    const box = document.getElementById("popupBox");
+    box.style.background = colorCss;
+    box.style.color = (colorCss=="yellow" || colorCss=="white") ? "black":"white";
+    box.innerHTML = `🎉 ${name} mendapatkan warna ${colorName}<br>
+                     <button id="continueBtn" onclick="closePopup()">Lanjutkan</button>`;
+    popup.style.display="flex";
+}
+
+function closePopup(){
+    if(tempWinner){
+        remainingNames.splice(tempWinner.index,1);
+        remainingColors.splice(tempWinner.colorIndex,1);
+        results[tempWinner.name] = tempWinner.colorName;
+        tempWinner = null;
+        drawWheel(rotation);
+        showFinal();
+    }
+    document.getElementById("popup").style.display="none";
+}
+
+// ===== HASIL AKHIR =====
+function showFinal(){
+    let html="";
+    for(let name in results){
+        html += `<div>${name} → ${results[name]}</div>`;
+    }
+    document.getElementById("finalResult").innerHTML = html;
+}
+</script>
+
+</body>
+</html>
